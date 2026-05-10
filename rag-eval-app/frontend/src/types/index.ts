@@ -58,4 +58,42 @@ export interface EvaluateApiResponse {
   scores: Record<string, number>;
   sample_count: number;
   metrics_used: string[];
+  relevancy_score: number;
+  relevancy_breakdown?: {
+    components?: Record<string, number>;
+    weights_applied?: Record<string, number>;
+    description?: string;
+  };
+  per_sample?: Array<{
+    index: number;
+    scores: Record<string, number>;
+    relevancy_score: number;
+  }>;
+}
+
+export interface PipelineEvaluateApiRequest {
+  namespace: string;
+  questions: string[];
+  ground_truths?: string[];
+  session_id?: string;
+}
+
+export interface PipelineEvaluateApiResponse {
+  namespace: string;
+  relevancy_score: number;
+  aggregate_scores: Record<string, number>;
+  relevancy_breakdown?: EvaluateApiResponse["relevancy_breakdown"];
+  metrics_used: string[];
+  sample_count: number;
+  per_question: Array<{
+    question: string;
+    answer: string;
+    ground_truth?: string | null;
+    contexts_used: number;
+    retrieved_count: number;
+    relevant_count_after_grader: number;
+    scores: Record<string, number>;
+    relevancy_score: number;
+  }>;
+  per_sample?: EvaluateApiResponse["per_sample"];
 }

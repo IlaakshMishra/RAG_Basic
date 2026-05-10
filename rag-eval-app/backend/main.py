@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from backend.config import get_settings
 from backend.routers import chat, evaluate, upload
-from backend.services import embedder
+from backend.services import document_parser, embedder
 from backend.services.vector_store import VectorStore
 
 logging.basicConfig(
@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI):
     cfg = get_settings()
     logger.info("Booting rag-eval API …")
     embedder.warmup()
+    document_parser.log_ocr_status_at_startup()
     VectorStore.get()
     logger.info(
         "Ready. index=%s dim=%d cors=%s",

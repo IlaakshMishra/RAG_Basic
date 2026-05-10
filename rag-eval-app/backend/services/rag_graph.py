@@ -38,16 +38,26 @@ class RAGState(TypedDict, total=False):
 
 _GRADER_SYSTEM = (
     "You are a strict relevance grader. Given a user question and a single "
-    "document chunk, decide whether the chunk contains information useful "
-    "for answering the question. Reply with only YES or NO."
+    "document chunk, decide whether the chunk could help answer the question.\n"
+    "Chunks may include OCR text from figures, diagrams, or screenshots — treat "
+    "that text as real document content: if it could contain labels, queries, "
+    "arrows, or terms relevant to the question, reply YES.\n"
+    "Reply with only YES or NO."
 )
 
 _GENERATE_SYSTEM = (
-    "You are a precise, helpful research assistant. Answer the user's "
-    "question using ONLY the provided context. If the context is empty or "
-    "does not contain the answer, say clearly: \"I don't know based on the "
-    "provided documents.\" Cite sources inline using the [filename] format "
-    "when you use a fact from the context. Be concise."
+    "You are a precise, helpful research assistant. Answer using ONLY the "
+    "provided context. The context may mix normal PDF text with OCR lines "
+    "from figures or diagrams — read those lines carefully and quote or "
+    "summarize what they say when they answer the question.\n"
+    "Do not claim that diagrams are 'only images' or 'not in the text' if "
+    "the context includes OCR from that page or figure.\n"
+    "If the user asks about 'Figure N' or text inside a diagram, quote any "
+    "matching OCR lines from the cited page even if they partially overlap "
+    "the body text.\n"
+    "If the context is empty or truly contains no usable information, say "
+    "exactly: \"I don't know based on the provided documents.\" "
+    "Cite sources inline using the [filename] format. Be concise."
 )
 
 
@@ -126,7 +136,15 @@ async def _grade_node(state: RAGState) -> RAGState:
         *[_grade_one(client, cfg.OPENAI_GRADER_MODEL, state["question"], d) for d in docs]
     )
     kept = [d for d, ok in zip(docs, verdicts) if ok]
-    logger.info("grader kept %d / %d", len(kept), len(docs))
+    if not kept and docs:
+        n = min(cfg.GRADER_FALLBACK_TOP_N, len(docs))
+        kept = docs[:n]
+        logger.warning(
+            "grader kept 0/%d — using top %d retrieved chunks as fallback (noisy OCR/diagram queries)",
+            len(docs),
+            n,
+        )
+    logger.info("grader kept %d / %d (after fallback if needed)", len(kept), len(docs))
     return {"relevant_docs": kept}
 
 
@@ -209,6 +227,28 @@ async def run_rag(
     namespace: str,
     session_id: str,
 ) -> Dict[str, Any]:
+    trace = await run_rag_trace(
+        question=question,
+        chat_history=chat_history,
+        namespace=namespace,
+        session_id=session_id,
+    )
+    return {
+        "answer": trace["answer"],
+        "sources": trace["sources"],
+        "session_id": session_id,
+        "namespace": namespace,
+        "used_documents": trace["used_documents"],
+    }
+
+
+async def run_rag_trace(
+    question: str,
+    chat_history: List[Dict[str, str]],
+    namespace: str,
+    session_id: str,
+) -> Dict[str, Any]:
+    """Full graph invoke with fields needed for RAGAS / evaluation (contexts, counts)."""
     initial: RAGState = {
         "question": question,
         "chat_history": chat_history or [],
@@ -216,10 +256,21 @@ async def run_rag(
         "session_id": session_id,
     }
     final = await _graph().ainvoke(initial)
+    retrieved = final.get("retrieved_docs") or []
+    relevant = final.get("relevant_docs") or []
+    contexts = [
+        (d.get("text") or "").strip()
+        for d in relevant
+        if (d.get("text") or "").strip()
+    ]
+    used_for_gen = relevant or retrieved
     return {
         "answer": final.get("answer", ""),
         "sources": final.get("sources", []),
         "session_id": session_id,
         "namespace": namespace,
-        "used_documents": len(final.get("relevant_docs") or final.get("retrieved_docs") or []),
+        "used_documents": len(used_for_gen),
+        "contexts": contexts,
+        "retrieved_count": len(retrieved),
+        "relevant_count": len(relevant),
     }

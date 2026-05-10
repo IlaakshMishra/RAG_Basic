@@ -95,7 +95,7 @@ export default function App() {
                 : "Upload a document first"
             }
           />
-          <EvalPanel />
+          <EvalPanel activeNamespace={upload.currentNamespace} />
         </section>
       </main>
     </div>

@@ -4,6 +4,8 @@ import type {
   ChatApiResponse,
   EvaluateApiRequest,
   EvaluateApiResponse,
+  PipelineEvaluateApiRequest,
+  PipelineEvaluateApiResponse,
   UploadApiResponse,
 } from "../types";
 
@@ -65,6 +67,20 @@ export async function postEvaluate(
 ): Promise<EvaluateApiResponse> {
   try {
     const { data } = await http.post<EvaluateApiResponse>("/evaluate", payload);
+    return data;
+  } catch (err) {
+    throw asError(err);
+  }
+}
+
+export async function postEvaluatePipeline(
+  payload: PipelineEvaluateApiRequest
+): Promise<PipelineEvaluateApiResponse> {
+  try {
+    const { data } = await http.post<PipelineEvaluateApiResponse>(
+      "/evaluate/pipeline",
+      payload
+    );
     return data;
   } catch (err) {
     throw asError(err);

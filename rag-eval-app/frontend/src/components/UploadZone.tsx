@@ -8,7 +8,8 @@ interface Props {
   error: string | null;
 }
 
-const ACCEPT = ".pdf,.txt,.md,.docx";
+const ACCEPT =
+  ".pdf,.txt,.md,.docx,.xlsx,.xls,.png,.jpg,.jpeg,.webp,.gif";
 
 export function UploadZone({ onFile, isUploading, progress, error }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,7 +55,9 @@ export function UploadZone({ onFile, isUploading, progress, error }: Props) {
         <div className="text-sm font-medium text-zinc-100">
           {isUploading ? "Indexing…" : "Drop file or click to upload"}
         </div>
-        <div className="text-xs text-zinc-500">PDF · DOCX · TXT · MD · 25 MB max</div>
+        <div className="text-xs text-zinc-500">
+          PDF · DOCX · Excel · Images · TXT · MD · 25 MB max
+        </div>
         <input
           id="file-upload-input"
           ref={inputRef}

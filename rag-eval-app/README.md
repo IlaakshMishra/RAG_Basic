@@ -1,7 +1,8 @@
 # Conversational RAG with RAGAS Evaluation
 
 A production-shaped, full-stack **Retrieval-Augmented Generation** application:
-upload PDFs/DOCX/TXT/MD, chat with your documents through a stateful
+upload PDFs (tables + optional image OCR), DOCX (tables), Excel, images (OCR),
+TXT/MD, chat with your documents through a stateful
 **LangGraph** pipeline grounded in **Pinecone** + open-source **BGE**
 embeddings, and quantify quality with the **RAGAS** evaluation suite.
 
@@ -27,7 +28,7 @@ embeddings, and quantify quality with the **RAGAS** evaluation suite.
                ▼                   ▼                   ▼
    ┌────────────────────┐  ┌──────────────┐  ┌──────────────────┐
    │ Document parser    │  │  LangGraph   │  │   RAGAS runner   │
-   │ (PyMuPDF/docx2txt) │  │  StateGraph  │  │ (faith/rel/p/r)  │
+   │ (PDF/DOCX/XLS+OCR) │  │  StateGraph  │  │ (faith/rel/p/r)  │
    │ → text splitter    │  │              │  │                  │
    └─────────┬──────────┘  └──────┬───────┘  └─────────┬────────┘
              │                    │                    │
@@ -83,6 +84,15 @@ START → retrieve → grade_documents → generate → END
 * Python **3.11+** (tested on 3.12)
 * Node **18+**
 * Pinecone account (free tier OK) and **OpenAI** API key
+* **Tesseract OCR** for diagram/figure text and scans (macOS:
+  `brew install tesseract`). **Diagrams are often vector graphics** (not embedded
+  PNG/JPEG); this app **rasterizes each PDF page** when needed and runs OCR — same
+  idea as `pdf_page_to_image` in a multimodal pipeline, **without** loading a vision LLM.
+* If OCR “does nothing”, Cursor/GUI processes often **don’t inherit your shell PATH**.
+  Set **`TESSERACT_CMD=/opt/homebrew/bin/tesseract`** (Apple Silicon) or
+  **`/usr/local/bin/tesseract`** (Intel) in `.env`. Watch server logs on startup:
+  you should see **`Tesseract OCR ready (...)`**.
+* Set `DOCUMENT_OCR_ENABLED=false` to skip OCR (PDF text layer / DOCX / Excel still work).
 
 ### 1. Clone & enter
 
@@ -129,6 +139,10 @@ cp .env.example .env
 | `HUGGINGFACE_MODEL`   | no       | `BAAI/bge-small-en-v1.5` |
 | `EMBEDDING_DIMENSION` | no       | `384`                    |
 | `CORS_ORIGINS`        | no       | `http://localhost:5173`  |
+| `DOCUMENT_OCR_ENABLED`| no       | `true`                   |
+| `TESSERACT_CMD`       | no       | *(auto: PATH + brew paths)* |
+| `PDF_PAGE_RENDER_OCR` | no       | `true` — OCR **rasterized pages** for vector figures |
+| `PDF_PAGE_OCR_DPI`    | no       | `200` (try `280` for tiny diagram fonts) |
 
 ### 4. Run the backend
 
@@ -242,12 +256,43 @@ curl -X POST http://localhost:8000/api/evaluate \
     "context_precision": 0.88,
     "context_recall": 0.95
   },
+  "relevancy_score": 0.93,
+  "relevancy_breakdown": {
+    "components": { "answer_relevancy": 0.92, "context_precision": 0.88, "faithfulness": 0.99 },
+    "weights_applied": { "answer_relevancy": 0.45, "context_precision": 0.35, "faithfulness": 0.20 },
+    "description": "Weighted blend of answer_relevancy …"
+  },
+  "per_sample": [
+    { "index": 0, "scores": { "faithfulness": 0.99 }, "relevancy_score": 0.93 }
+  ],
   "sample_count": 1,
   "metrics_used": ["faithfulness","answer_relevancy","context_precision","context_recall"]
 }
 ```
 
 If `ground_truths` is empty/blank, `context_recall` is skipped.
+
+**`relevancy_score`** is a single 0–1 composite (default weights: 45% answer
+relevancy, 35% context precision, 20% faithfulness; weights renormalize if a
+metric is missing).
+
+### `POST /api/evaluate/pipeline`
+
+Runs the **live** LangGraph stack (retrieve → grade → generate) for each
+question against a Pinecone **namespace**, then runs RAGAS on the produced
+answers and graded-retrieval contexts. Response shape matches `/evaluate` plus
+`per_question` (answers, retrieval counts, per-row relevancy).
+
+```bash
+curl -X POST http://localhost:8000/api/evaluate/pipeline \
+  -H "Content-Type: application/json" \
+  -d '{
+    "namespace": "upload-7f3b9a1e2c4d",
+    "questions": ["What is the warranty period?"],
+    "ground_truths": ["12 months"],
+    "session_id": "eval-1"
+  }'
+```
 
 ---
 

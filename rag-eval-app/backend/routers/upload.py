@@ -16,7 +16,19 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/upload", tags=["upload"])
 
 _MAX_BYTES = 25 * 1024 * 1024
-_ALLOWED_EXT = {".pdf", ".txt", ".md", ".docx"}
+_ALLOWED_EXT = {
+    ".pdf",
+    ".txt",
+    ".md",
+    ".docx",
+    ".xlsx",
+    ".xls",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+}
 
 
 @router.post("", response_model=UploadResponse)
